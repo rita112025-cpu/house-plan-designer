@@ -49,7 +49,7 @@ GUESS = [
     (r'台盆|洗手盆|洗脸盆|面盆|basin|lavatory|sink', 'vanity'), (r'浴缸|bath.?tub', 'bathtub'), (r'淋浴|shower', 'shower'),
     (r'冰箱|fridge|refrig', 'fridge'), (r'洗衣机|washer|washing', 'washer'), (r'灶|炉|cooker|hob', 'counter'),
     (r'钢琴|piano', 'piano'), (r'植物|绿植|盆栽|plant|tree', 'plant'), (r'地毯|rug|carpet', 'rug'), (r'打印|复印|printer', 'printer'),
-    (r'地漏|floor.?drain', 'drain'), (r'风口|送风|回风|空调设备|diffuser', 'supplyVent'), (r'讲台|lectern', 'lectern'), (r'台球|billiard', 'billiards'), (r'麻将', 'mahjong'), (r'车位|汽车|\bcar\b', 'car'), (r'柜机|立式空调', 'acFloor'), (r'挂机|空调', 'acWall'),
+    (r'地漏|floor.?drain', 'drain'), (r'风口|送风|回风|空调设备|diffuser', 'supplyVent'), (r'讲台|lectern', 'lectern'), (r'台球|billiard', 'billiards'), (r'麻将', 'mahjong'), (r'车位|汽车|(?<![a-z])car(?![a-z])', 'car'), (r'柜机|立式空调', 'acFloor'), (r'挂机|空调', 'acWall'),
 ]
 def guess(name, layer):
     t = (name + ' ' + layer).lower()
