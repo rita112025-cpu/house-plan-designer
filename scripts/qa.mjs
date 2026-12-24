@@ -95,7 +95,7 @@ async function step(name, fn, { shot = true, timeout = 120000 } = {}) {
   let unverified = false;
   if (!ok && SOFT && ['3d', 'walk', 'smart'].includes(GROUP) && /超时|Timeout|timed out/i.test(msg) && !ne.length && !bad.length) { ok = true; unverified = true; msg = '未验证（无显卡，渲染超时，看截图）：' + msg; }
   results.push({ name, group: GROUP, ok, unverified, msg, ms: Date.now() - t0, shot: file });
-  console.log(`${unverified ? 'SKIP' : ok ? 'PASS' : 'FAIL'}  ${name}${msg ? '  —  ' + msg : ''}`);
+  console.log(`${unverified ? 'SKIP' : ok ? 'PASS' : 'FAIL'}  ${name}（${Math.round((Date.now() - t0) / 1000)} 秒）${msg ? '  —  ' + msg : ''}`);
   return ok;
 }
 const must = (c, m) => { if (!c) throw new Error(m); };

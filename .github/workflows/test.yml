@@ -22,8 +22,16 @@ jobs:
       - run: pip install -r scripts/requirements.txt
       - run: python -m unittest discover -s tests -v
   browser:
+    # 漫游在软件渲染下最慢，单独一个任务，和其他浏览器测试同时跑
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: browser, filter: '--test-skip-pattern=漫游' }
+          - { name: walk, filter: '--test-name-pattern=漫游' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -36,4 +44,4 @@ jobs:
       - run: npm ci
         working-directory: scripts
       - run: for f in scripts/*.mjs scripts/dev/*.mjs; do node --check "$f"; done
-      - run: node --test tests/browser.test.mjs
+      - run: node --test ${{ matrix.filter }} tests/browser.test.mjs
