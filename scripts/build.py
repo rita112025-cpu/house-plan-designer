@@ -12,7 +12,7 @@ spec.json 里可选的 "underlay": {"image": "原图路径", "mmPerPx": 17.65, "
   会把原图作为底图打包进去（默认隐藏，可在左侧“户型”面板勾选显示，用来对照）。
   x, y = 图片左上角在户型坐标系里的位置（mm）。analyze.py 生成的 draft.json 已经算好。
 """
-import argparse, base64, hashlib, io, json, os, re, sys
+import argparse, base64, hashlib, html as htmllib, io, json, os, re, sys
 from PIL import Image
 from imgio import open_upright
 
@@ -58,7 +58,8 @@ m = re.search(r'<meta charset[^>]*>', html, re.I)
 js = json.dumps(preset, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
 html = html[:m.end()] + f'<script id="__preset">window.__PRESET__={js}</script>' + html[m.end():]
 name = spec.get('name')
-if name: html = re.sub(r'<title>.*?</title>', f'<title>{name} · 装修设计器</title>', html, count=1, flags=re.S)
+# 户型名是用户数据：转义后再放进 <title>；用函数做替换，名字里的反斜杠才不会被当成正则引用
+if name: html = re.sub(r'<title>.*?</title>', lambda _: f'<title>{htmllib.escape(str(name))} · 装修设计器</title>', html, count=1, flags=re.S)
 os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 open(a.out, 'w', encoding='utf-8').write(html)
 fl = spec.get('floors') or [spec]
@@ -85,7 +86,7 @@ if a.zip:
             p = u['image'] if os.path.isabs(u['image']) else os.path.join(sd, u['image'])
             if os.path.exists(p): files[os.path.abspath(p)] = '原图/' + os.path.basename(p)
     for d in glob.glob(os.path.join(sd, '*check*')) + [os.path.join(sd, 'check')]:
-        for p in glob.glob(os.path.join(d, '*.png')): files[p] = 'screenshots/' + os.path.basename(p)
+        for p in glob.glob(os.path.join(d, '*.png')): files[p] = f'screenshots/{os.path.basename(d)}/{os.path.basename(p)}'  # 带上来源文件夹：几个 check 目录里的截图同名
     with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED) as z:
         for p, n in files.items(): z.write(p, n)
     zipped = zp

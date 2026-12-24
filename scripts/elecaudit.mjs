@@ -1,6 +1,6 @@
 // 水电点位按家装行业常规逐房间审计：灯、开关、插座、关联关系、安装高度、门边位置
 // 用法：node scripts/elecaudit.mjs <设计器.html> [--auto]     --auto = 先“一键布置水电”再审（检查自动布置的质量）
-// 输出：每条问题一行 + JSON 汇总（problems 必须为空才算布置到位）
+// 输出：每条问题一行 + JSON 汇总（problems 必须为空才算布置到位）；有问题时退出码 2
 import { launch } from './browser.mjs';
 import path from 'path';
 const [, , file, ...flags] = process.argv;
@@ -92,3 +92,4 @@ for (const m of out.problems) console.log('✗ ' + m);
 for (const m of out.notes) console.log('· ' + m);
 console.log(JSON.stringify({ total: out.total, problems: out.problems.length, notes: out.notes.length, checkIssues: out.checkIssues, rooms: out.rooms }, null, 1));
 await b.close();
+if (out.problems.length) process.exitCode = 2;

@@ -327,7 +327,7 @@ python scripts/furnoverlay.py spec.json --image 设计图.jpg --mm-per-px <k> --
 
    ```bash
    pip install numpy pillow opencv-python pymupdf ezdxf pypdf   # 后三个给 CAD 图纸和导出文件检查用
-   cd scripts && npm install                                    # 只装 puppeteer-core，不下载浏览器
+   cd scripts && npm install                                    # 需要 Node 22.12+；只装 puppeteer-core，不下载浏览器
    ```
 
    `package-lock.json` 用官方源；国内网络慢可以临时 `npm install --registry=https://registry.npmmirror.com`。

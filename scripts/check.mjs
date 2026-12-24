@@ -2,6 +2,7 @@
  * 打开生成的设计器 HTML（无头 Chrome），检查户型并截图，给模型自查用。
  * 用法: node check.mjs 户型.html [输出目录]
  * 输出: report.json（房间面积与开间进深、外围尺寸链、悬空墙端、问题清单）+ plan2d.png（2D）+ overlay.png（叠原图底图，对照墙位）+ view3d.png（3D 鸟瞰）
+ * 退出码: 0 = 通过；2 = 有页面报错、[error] 级问题或尺寸链对不上（dimIssues）；[warn] 只列出，不影响退出码
  * 第一次用先在本目录 npm install。
  */
 import { launch } from './browser.mjs';
@@ -168,6 +169,7 @@ try {
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 1));
   const brief = nFloors > 1 ? { out, floors: reports.map(r => ({ name: r.name, area: r.totalArea_m2, rooms: r.rooms.map(x => `${x.name} ${x.area_m2}㎡ ${x.size_mm}`), freeWallEnds: r.freeWallEnds, labelsOutsideRooms: r.labelsOutsideRooms, openingsDropped: r.openingsDropped, openingsHidden: r.openingsHidden, wallsSkewed: r.wallsSkewed, wallsDropped: r.wallsDropped, issues: r.issues, dimIssues: r.dimIssues, dimConflicts: r.dimConflicts })), errors, screenshots: shots } : { out, ...report, issuesDetail: undefined, dimChains: undefined, screenshots: shots };
   console.log(JSON.stringify(brief, null, 1));
+  if (errors.length || reports.some(r => r.dimIssues.length || r.issues.some(m => m.startsWith('[error]')))) process.exitCode = 2;
 } finally {
   await browser.close();
 }
