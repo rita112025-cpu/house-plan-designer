@@ -41,3 +41,8 @@ test('qa.mjs：没带水电的方案，单独跑水电步骤也能过，中文�
   const files = fs.readdirSync(path.join(out, 'downloads'));
   assert.equal(files.filter(f => f.endsWith('.dxf')).length, 5, files.join()); assert.ok(files.some(f => f.endsWith('-分享.html')), files.join());
 });
+test('qa.mjs：没有显卡也能跑完漫游组', () => {
+  const r = run('node', S('qa.mjs'), auto, path.join(td, 'walk'), '--lite', '--quick', '--only', 'walk'); assert.equal(r.code, 0, r.out);
+  // 渲染超时会记成 SKIP（未验证）而不算失败：这里要求每一步都真的通过
+  assert.doesNotMatch(r.out, /^SKIP/m, r.out); assert.match(r.out, /6 \/ 6 通过/, r.out);
+});

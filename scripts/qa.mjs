@@ -121,6 +121,12 @@ async function mepReady() {
   must(await until(() => __designer.app.plan.elec.some(e => e.kind === 'panel') && __designer.mep().runs.length > 0, 10000), '一键布置水电后没有配电箱 / 管线');
   await sleep(500);
 }
+/** 进漫游前要等切到 3D 的镜头动画播完：动画期间 enterFP 直接返回，不报错也不重试（没有显卡时 3D 每秒约 1 帧，固定等几秒不够） */
+async function enterWalk(pos) {
+  must(await until(() => !__designer.S3.isAnimating() && !__designer.app.transitioning, 30000), '镜头动画一直没播完');
+  await ev(r => __designer.S3.enterFP(r), pos);
+  must(await until(() => __designer.S3.fp.active, 90000), '没进漫游');
+}
 const toastText = () => ev(() => document.querySelector('#toast')?.textContent || '');
 const click = sel => ev(s => { const e = document.querySelector(s); if (!e) throw new Error('找不到 ' + s); e.click(); }, sel);
 const clickText = (scope, text) => ev((s, t) => { const e = [...document.querySelectorAll(s)].find(x => x.textContent.trim().includes(t)); if (!e) throw new Error(`找不到“${t}”`); e.click(); }, scope, text);
@@ -725,8 +731,7 @@ await step('渲染出图：实时 1920×1080', async () => {
 /* 漫游 */
 await group('walk', true);
 await step('漫游：进入 / 走动 / 转向 / 退出', async () => {
-  await ev(r => { const S = __designer.S3; S.enterFP({ x: r.x, y: r.y }); }, room);
-  must(await until(() => __designer.S3.fp.active, 90000), '没进漫游'); await sleep(1200);
+  await enterWalk({ x: room.x, y: room.y }); await sleep(1200);
   const p0 = await ev(() => ({ x: __designer.S3.fp.x, y: __designer.S3.fp.y }));
   await page.keyboard.down('KeyW'); await sleep(900); await page.keyboard.up('KeyW');
   await page.keyboard.down('KeyD'); await sleep(500); await page.keyboard.up('KeyD'); await sleep(300);
