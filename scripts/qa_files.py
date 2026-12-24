@@ -40,7 +40,9 @@ def chk_pdf(p):
         from PyPDF2 import PdfReader
     r = PdfReader(p); n = len(r.pages)
     if not n: return '0 页'
-    empty = [i + 1 for i, pg in enumerate(r.pages) if len(pg.get_contents().get_data() if pg.get_contents() else b'') < 200 and not pg.images]
+    def size(pg):  # 内容对象本质是字典，有内容时也可能是“假值”，只能和 None 比
+        c = pg.get_contents(); return 0 if c is None else len(c.get_data())
+    empty = [i + 1 for i, pg in enumerate(r.pages) if size(pg) < 200 and not pg.images]
     if empty: return f'第 {empty} 页像是空的'
     return f'{n} 页'
 

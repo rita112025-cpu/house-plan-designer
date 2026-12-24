@@ -2,8 +2,10 @@
 把 HouseSpec（户型描述 JSON）注入设计器模板，生成单文件 HTML。
 
 用法:
-  python build.py spec.json -o 输出.html [--template ../assets/template.html] [--no-underlay] [--zip]
-  --zip  交付打包：HTML + 原图 / 底图 + 生成脚本（spec 同目录的 *.py）+ spec.json + 截图（*_check / check 目录的 png）打成 <输出>.zip
+  python build.py spec.json -o 输出.html [--template ../assets/template.html] [--no-underlay] [--zip [--zip-with 文件 …]]
+  --zip  交付打包：HTML + 原图 / 底图 + 生成脚本+ spec.json + 截图（*_check / check 目录的 png）打成 <输出>.zip
+         生成脚本只收 spec 同目录里写户型的 *.py（提到 spec 文件名，或同时有 walls 和 json.dump）和它们 import 的同目录模块；
+         没收的列在输出的 zip_skipped 里，确实要带上就用 --zip-with a.py b.py
 
 每次构建把每层墙数记在 spec 旁边的 .build_walls.json：墙数比上次少会提醒
 （生成脚本里行尾注释把一面墙整个注释掉、静默少一面墙，第三次实战就这样丢过强弱电井分隔墙）。
@@ -12,7 +14,7 @@ spec.json 里可选的 "underlay": {"image": "原图路径", "mmPerPx": 17.65, "
   会把原图作为底图打包进去（默认隐藏，可在左侧“户型”面板勾选显示，用来对照）。
   x, y = 图片左上角在户型坐标系里的位置（mm）。analyze.py 生成的 draft.json 已经算好。
 """
-import argparse, base64, hashlib, html as htmllib, io, json, os, re, sys
+import argparse, ast, base64, hashlib, html as htmllib, io, json, os, re, sys
 from PIL import Image
 from imgio import open_upright
 
@@ -24,10 +26,28 @@ ap.add_argument('-o', '--out', required=True)
 ap.add_argument('--template', default=os.path.join(here, '..', 'assets', 'template.html'))
 ap.add_argument('--no-underlay', action='store_true')
 ap.add_argument('--zip', action='store_true')
+ap.add_argument('--zip-with', nargs='+', default=[], metavar='文件', help='另外打进 zip 的脚本（相对 spec 所在目录或绝对路径）')
 a = ap.parse_args()
 
 spec = json.load(open(a.spec, encoding='utf-8'))
 all_uls = [spec.get('underlay')] + [f.get('underlay') for f in spec.get('floors') or []]  # 打包 zip 用（下面会从 spec 里取走）
+
+def gen_scripts(sd, spec_name):
+    """spec 同目录的 *.py 分成（生成脚本 + 它们 import 的同目录模块, 其他）：无关的脚本不能跟着交付包发出去"""
+    src = {}
+    for f in sorted(os.listdir(sd)):
+        if f.endswith('.py'):
+            with open(os.path.join(sd, f), encoding='utf-8', errors='replace') as fh: src[f] = fh.read()
+    keep = {f for f, t in src.items() if spec_name in t or ('walls' in t and 'json.dump' in t)}
+    todo = list(keep)
+    while todo:
+        try: tree = ast.parse(src[todo.pop()])
+        except (SyntaxError, ValueError): continue
+        for n in ast.walk(tree):
+            mods = [x.name for x in n.names] if isinstance(n, ast.Import) else [n.module or ''] if isinstance(n, ast.ImportFrom) else []
+            for f in (m.split('.')[0] + '.py' for m in mods):
+                if f in src and f not in keep: keep.add(f); todo.append(f)
+    return sorted(keep), sorted(set(src) - keep)
 
 def pack_underlay(ul):
     p = ul['image'] if os.path.isabs(ul['image']) else os.path.join(os.path.dirname(os.path.abspath(a.spec)), ul['image'])
@@ -75,12 +95,17 @@ except Exception: pass
 try: json.dump(now, open(mem, 'w', encoding='utf-8'), ensure_ascii=False)
 except Exception: pass
 for w in warn: print('[warn] ' + w, file=sys.stderr)
-zipped = None
+zipped, skipped = None, []
 if a.zip:
     import zipfile, glob
     sd = os.path.dirname(os.path.abspath(a.spec)); zp = os.path.splitext(os.path.abspath(a.out))[0] + '.zip'
     files = {os.path.abspath(a.out): os.path.basename(a.out), os.path.abspath(a.spec): 'spec.json'}
-    for p in glob.glob(os.path.join(sd, '*.py')): files[p] = 'scripts/' + os.path.basename(p)
+    gens, skipped = gen_scripts(sd, os.path.basename(a.spec))
+    extra = [os.path.abspath(os.path.join(sd, p)) for p in a.zip_with]
+    for p in extra:
+        if not os.path.isfile(p): sys.exit(f'--zip-with 找不到文件：{p}')
+    skipped = [f for f in skipped if os.path.join(sd, f) not in extra]
+    for p in [os.path.join(sd, f) for f in gens] + extra: files[p] = 'scripts/' + os.path.basename(p)
     for u in all_uls:
         if u and u.get('image'):
             p = u['image'] if os.path.isabs(u['image']) else os.path.join(sd, u['image'])
@@ -92,4 +117,4 @@ if a.zip:
     zipped = zp
 print(json.dumps({'out': os.path.abspath(a.out), 'kb': round(len(html.encode()) / 1024), 'floors': len(fl), 'walls': sum(len(f.get('walls', [])) for f in fl),
                   'rooms': sum(len(f.get('rooms', [])) for f in fl), 'underlay': 'underlay' in preset or 'underlays' in preset,
-                  'walls_per_floor': now, **({'zip': zipped} if zipped else {}), **({'warn': warn} if warn else {})}, ensure_ascii=False))
+                  'walls_per_floor': now, **({'zip': zipped} if zipped else {}), **({'zip_skipped': skipped} if skipped else {}), **({'warn': warn} if warn else {})}, ensure_ascii=False))

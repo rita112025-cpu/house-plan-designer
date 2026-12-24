@@ -59,6 +59,12 @@ export function needNoSandbox() {
   try { return fs.existsSync('/.dockerenv') || /docker|containerd|kubepods/.test(fs.readFileSync('/proc/1/cgroup', 'utf8')); } catch { return false; }
 }
 
+/** Linux 容器里常常没设语系（LANG 空 / C / POSIX），Chrome 会把中文下载文件名全变成 download、互相覆盖：没有 UTF-8 语系时只给浏览器进程补上 C.UTF-8 */
+export function browserEnv(env = process.env, platform = process.platform) {
+  const cur = env.LC_ALL || env.LC_CTYPE || env.LANG || '';
+  return platform !== 'linux' || /utf-?8/i.test(cur) ? env : { ...env, LC_ALL: 'C.UTF-8' };
+}
+
 const GPU_ARGS = {
   win32: ['--use-angle=d3d11'],
   darwin: ['--use-angle=metal'],
@@ -79,7 +85,7 @@ export async function launch({ gpu = false, headless = 'new', viewport = { width
   const a = [...(gpu ? [...(GPU_ARGS[process.platform] || []), '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] : SOFT_ARGS), ...BG_ARGS, '--hide-scrollbars', ...args];
   if (needNoSandbox()) a.push('--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage');
   if (process.env.CHROME_ARGS) a.push(...process.env.CHROME_ARGS.split(/\s+/).filter(Boolean));
-  return puppeteer.launch({ executablePath, headless, protocolTimeout, timeout, defaultViewport: viewport, args: [...new Set(a)] });
+  return puppeteer.launch({ executablePath, headless, protocolTimeout, timeout, defaultViewport: viewport, args: [...new Set(a)], env: browserEnv() });
 }
 
 /** 页面里 WebGL 实际用的渲染器；software = true 表示没有显卡（SwiftShader / llvmpipe / Microsoft Basic Render），3D 会慢 10 倍以上 */

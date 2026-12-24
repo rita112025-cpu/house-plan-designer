@@ -113,6 +113,14 @@ async function expectDownload(trigger, { wait = 30000, n = 1 } = {}) {
   }
   throw new Error('没有下载到文件');
 }
+/** 水电步骤的前提：切到水电面板，没有配电箱（还没布水电）就先一键布置。用 --only 单独跑某一步、或方案本来没带水电时也能测 */
+async function mepReady() {
+  await click('#leftPanel .tabs [data-tab="mep"]'); await sleep(300);
+  if (await ev(() => __designer.app.plan.elec.some(e => e.kind === 'panel'))) return;
+  await click('#autoElec'); await sleep(400); await modalOk();
+  must(await until(() => __designer.app.plan.elec.some(e => e.kind === 'panel') && __designer.mep().runs.length > 0, 10000), '一键布置水电后没有配电箱 / 管线');
+  await sleep(500);
+}
 const toastText = () => ev(() => document.querySelector('#toast')?.textContent || '');
 const click = sel => ev(s => { const e = document.querySelector(s); if (!e) throw new Error('找不到 ' + s); e.click(); }, sel);
 const clickText = (scope, text) => ev((s, t) => { const e = [...document.querySelectorAll(s)].find(x => x.textContent.trim().includes(t)); if (!e) throw new Error(`找不到“${t}”`); e.click(); }, scope, text);
@@ -370,6 +378,7 @@ await step('侧栏收起展开 / 选中家具自动定位到家具库', async ()
 await step('管线编辑：手画管线 / 纠错 / 一键纠错 / 删除与恢复', async () => {
   await click('#layerSeg [data-layer="mep"]'); await ev(() => __designer.fit2D()); await sleep(300);
   const nf0 = (await st()).furn; await ev(() => { window.__qaSnap2 = JSON.stringify(__designer.app.plan); });
+  await mepReady();
   await click('#toolSeg [data-tool="pipe"]'); await sleep(400); must((await st()).tool === 'pipe', '管线工具没切换');
   must(await ev(() => !!document.querySelector('#pipeSys [data-ps="weak"]')), '水电面板没有画管线的系统按钮');
   await ev(() => document.querySelector('#pipeSys [data-ps="power"]').click()); await sleep(200);
@@ -379,8 +388,10 @@ await step('管线编辑：手画管线 / 纠错 / 一键纠错 / 删除与恢�
     const dSeg = (p, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)); return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t); };
     const clear = p => P.elec.every(e => Math.hypot(e.x - p.x, e.y - p.y) > 450) && runs.every(r => r.pts.every((q, i) => !i || dSeg(p, r.pts[i - 1], q) > 350));
     const inR = p => { const g = D.app.rooms; return !R || g.regions.indexOf(R) === g.regions.findIndex(q => q.rects.some(t => p.x >= t.x && p.x <= t.x + t.w && p.y >= t.y && p.y <= t.y + t.h)); };
+    // 固定种子的伪随机：同一个户型每次选到同一处，失败能重现
+    let seed = 20261224; const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     for (let k = 0; k < 400; k++) {
-      const a = { x: rx + (Math.random() - .5) * 3000, y: ry + (Math.random() - .5) * 3000 }, b = { x: a.x + 1400, y: a.y }, c = { x: b.x, y: b.y + 600 };
+      const a = { x: rx + (rnd() - .5) * 3000, y: ry + (rnd() - .5) * 3000 }, b = { x: a.x + 1400, y: a.y }, c = { x: b.x, y: b.y + 600 };
       if ([a, b, c].every(p => inR(p) && clear(p))) return [a, b, c];
     }
     return [{ x: rx - 700, y: ry }, { x: rx + 700, y: ry }, { x: rx + 700, y: ry + 600 }];
@@ -603,14 +614,16 @@ await step('一键布置水电（确认后点位数合理）', async () => {
   const e0 = (await st()).elec; await click('#autoElec'); await sleep(400); await modalOk(); await sleep(1500);
   const e1 = (await st()).elec; must(e1 > 10, `点位太少：${e1}`); return `${e0} → ${e1} 个点位`;
 });
-await step('自动关联开关', async () => { await click('#autoLink'); await sleep(300); const t = await toastText(); must(/关联/.test(t), '没有提示：' + t); return t; });
+await step('自动关联开关', async () => { await mepReady(); await click('#autoLink'); await sleep(300); const t = await toastText(); must(/关联/.test(t), '没有提示：' + t); return t; });
 for (const v of ['all', 'power', 'light', 'weak', 'water', 'drain'])
-  await step(`管线视图：${v}`, async () => { await click('#layerSeg [data-layer="mep"]'); await ev(id => document.querySelector(`#mepPreset [data-p="${id}"]`).click(), v); await sleep(500); must(await ev(id => document.querySelector(`#mepPreset [data-p="${id}"]`)?.classList.contains('on'), v), '按钮没高亮'); });
+  await step(`管线视图：${v}`, async () => { await mepReady(); await click('#layerSeg [data-layer="mep"]'); await ev(id => document.querySelector(`#mepPreset [data-p="${id}"]`).click(), v); await sleep(500); must(await ev(id => document.querySelector(`#mepPreset [data-p="${id}"]`)?.classList.contains('on'), v), '按钮没高亮'); });
 await step('管线：回路表 / 材料清单数值正常', async () => {
+  await mepReady();
   const r = await ev(() => { const m = __designer.mep(); return { c: m.circuits.length, runs: m.runs.length, bad: m.runs.filter(x => !isFinite(x.len) || x.pts.some(p => !isFinite(p.x))).length, bom: m.bom.filter(b => !(b.qty >= 0)).length }; });
   must(r.runs > 0, '没有管线'); must(!r.bad, `${r.bad} 段管线坐标异常`); must(!r.bom, '材料清单有异常数量'); return `${r.c} 个回路、${r.runs} 段管线`;
 });
 await step('管线：点中一段 → 属性；拖动；恢复自动走线', async () => {
+  await mepReady(); await click('#layerSeg [data-layer="mep"]');
   await ev(() => document.querySelector('#mepPreset [data-p="power"]').click()); await ev(() => __designer.setTool('select')); await sleep(300);
   await ev(() => { const D = __designer, v = D.view; v.s = Math.max(v.s, .1); D.emit('view'); }); await sleep(200);
   const seg0 = await ev(() => { const m = __designer.mep(); for (const r of m.runs) if (r.sys === 'power') for (let k = 0; k + 1 < r.pts.length; k++) { const a = r.pts[k], b = r.pts[k + 1]; if (Math.abs(a.y - b.y) < 1 && Math.abs(a.x - b.x) > 1200) return { x: (a.x + b.x) / 2, y: a.y }; } return null; });
@@ -625,14 +638,15 @@ await step('管线：点中一段 → 属性；拖动；恢复自动走线', asy
   must(await ev(() => !Object.keys(__designer.app.plan.mep?.edits || {}).length), '恢复自动走线没生效');
 });
 await step('管线：插座走顶 / 给水走地 切换', async () => {
+  await mepReady();
   for (const [id, v] of [['#mepPower', 'ceil'], ['#mepWater', 'floor'], ['#mepPower', 'floor'], ['#mepWater', 'ceil']]) {
     await ev((id, v) => { const s = document.querySelector(id); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, id, v); await sleep(400);
   }
 });
-await step('导出：当前视图图片', async () => { await ev(() => document.querySelector('#mepPreset [data-p="all"]').click()); const f = await expectDownload(() => click('#mepPng')); return f.join(','); });
-await step('导出：当前视图 CAD', async () => { const f = await expectDownload(() => click('#mepDxf')); return f.join(','); });
-await step('导出：5 类管线分别导出 CAD', async () => { const f = await expectDownload(() => click('#mepDxfAll'), { n: 5, wait: 30000 }); return f.length + ' 个'; });
-await step('导出：回路表 + 材料清单 CSV', async () => { const f = await expectDownload(() => click('#mepCsv')); return f.join(','); });
+await step('导出：当前视图图片', async () => { await mepReady(); await ev(() => document.querySelector('#mepPreset [data-p="all"]').click()); const f = await expectDownload(() => click('#mepPng')); return f.join(','); });
+await step('导出：当前视图 CAD', async () => { await mepReady(); const f = await expectDownload(() => click('#mepDxf')); return f.join(','); });
+await step('导出：5 类管线分别导出 CAD', async () => { await mepReady(); const f = await expectDownload(() => click('#mepDxfAll'), { n: 5, wait: 30000 }); return f.length + ' 个'; });
+await step('导出：回路表 + 材料清单 CSV', async () => { await mepReady(); const f = await expectDownload(() => click('#mepCsv')); return f.join(','); });
 /* ---------------- 报价 / 方案 ---------------- */
 await step('报价：打开、合计正常、导出 CSV', async () => {
   await click('#quoteBtn'); await sleep(800);
