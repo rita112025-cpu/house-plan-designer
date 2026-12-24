@@ -326,7 +326,7 @@ python scripts/furnoverlay.py spec.json --image 设计图.jpg --mm-per-px <k> --
 2. 安装依赖：
 
    ```bash
-   pip install numpy pillow opencv-python pymupdf ezdxf pypdf   # 后三个给 CAD 图纸和导出文件检查用
+   pip install -r scripts/requirements.txt                      # Python 3.9+
    cd scripts && npm install                                    # 需要 Node 22.12+；只装 puppeteer-core，不下载浏览器
    ```
 
@@ -368,6 +368,7 @@ scripts/qa_furniture.mjs         家具库逐件拍 3D，人工核对模型
 scripts/qa_styles.mjs            风格款家具 + 自由模型逐件拍 3D（一行一个风格）
 scripts/wallfit.py               按原图量每面墙的两个墙面，核对墙中线和厚度
 scripts/furnoverlay.py           把 spec 里的家具画回原图，逐件核对“家具一比一还原”
+tests/                           自动测试：test_scripts.py（不开浏览器）、browser.test.mjs（要浏览器）；GitHub Actions 自动跑
 scripts/dev/                     开发回归工具：
   make_test_dxf.py               把确认无误的户型画成 DXF，再用 cadvec 识别回来
   compare.py                     识别结果和标准答案逐项比对
@@ -443,7 +444,7 @@ node scripts/qa_furniture.mjs <设计器.html> <输出目录>  # 改家具建模
 
   不要和视频渲染、录屏、另一个验收同时跑：抢显卡会让 3D / 漫游 / 中控几十项一起超时
 - **没有显卡**（云端、虚拟机）：自动检测到软件渲染就进慢速模式，超时放宽 4 倍，3D / 漫游 / 中控只因超时失败的记“⚠ 未验证”（人工看截图），不算失败
-- 交付时 `build.py --zip` 把 HTML、原图、生成脚本、spec、截图打成一个 zip
+- 交付时 `build.py --zip` 把 HTML、原图、生成脚本、spec、截图打成一个 zip；同目录里和户型无关的 `.py` 不收，列在输出的 `zip_skipped`，要带上用 `--zip-with`
 - 示例户型实测：大平层四室 109 / 109、三层独栋别墅 112 / 112，导出文件 22 / 22 正常；6 套示例户型水电审计（原布置 + 重新一键布置）全部 0 问题
 
 ## 适用范围与局限

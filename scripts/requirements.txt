@@ -1,0 +1,8 @@
+# 识别、对账、打包脚本的 Python 依赖。上限卡在测试过的主版本，避免新主版本改接口后悄悄出错
+numpy>=1.24,<3
+pillow>=10.1,<14        # 10.0 的默认字体画不了中文
+opencv-python>=4.8,<6
+scipy>=1.10,<2          # rectify.py 拟合透视
+pymupdf>=1.23.8,<3       # CAD PDF
+ezdxf>=1.1,<2           # DXF
+pypdf>=4,<8             # qa_files.py 检查导出的 PDF

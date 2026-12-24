@@ -2,7 +2,7 @@
 
 ## 依赖
 
-- Python 3.9+：`pip install numpy pillow opencv-python scipy pymupdf ezdxf pypdf`（scipy 给 rectify.py；后三个给 CAD 图纸和 qa_files 用）
+- Python 3.9+：`pip install -r scripts/requirements.txt`（scipy 给 rectify.py；后三个给 CAD 图纸和 qa_files 用）
 - Node 22.12+（puppeteer-core 26 的要求）：在 `scripts/` 目录 `npm install`（只装 puppeteer-core，不下载浏览器）
 - `package-lock.json` 指向官方源 `registry.npmjs.org`。国内网络慢可以临时换镜像：`npm install --registry=https://registry.npmmirror.com`（不要把镜像地址写回 lock 文件，云端代理常拒绝镜像源）
 
@@ -16,6 +16,7 @@ npx playwright install chromium        # 装到 ~/.cache/ms-playwright，自动�
 ```
 
 - Linux 以 root 运行、或在 Docker / K8s 容器里：自动加 `--no-sandbox --disable-setuid-sandbox --disable-dev-shm-usage`（`CHROME_NO_SANDBOX=0/1` 可强制关 / 开）。
+- Linux 没设 UTF-8 语系（容器里常见）：自动给浏览器进程补 `LC_ALL=C.UTF-8`，否则中文下载文件名会全变成 `download`、互相覆盖。
 - 额外参数：`CHROME_ARGS="--foo --bar"`。
 - 不需要任何包装脚本；不要再复制一份 qa_local.mjs。
 

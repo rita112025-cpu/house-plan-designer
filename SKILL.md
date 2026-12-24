@@ -11,7 +11,7 @@ description: 把用户给的户型图（图片：房产平台 / 家装设计平�
 
 ## 环境（首次）
 
-- Python：`pip install numpy pillow opencv-python scipy pymupdf ezdxf pypdf`（scipy 给 rectify.py 拟合透视用）；Node：在 `scripts/` 下 `npm install`（只装 puppeteer-core）。
+- Python：`pip install -r scripts/requirements.txt`（scipy 给 rectify.py 拟合透视用）；Node：在 `scripts/` 下 `npm install`（只装 puppeteer-core）。
 - Windows / macOS / Linux / 云端容器通用：浏览器由 `scripts/browser.mjs` 自动找（`CHROME_PATH` → 系统 Chrome / Edge / Chromium → Playwright 缓存），root / 容器自动 `--no-sandbox`；没有显卡时验收自动进慢速模式。细节、npm 源、无显卡怎么验收见 `reference/env-cloud.md`。
 
 ## 0. 开工前先问清（列成「待确认清单」，交付时再集中列一次）
