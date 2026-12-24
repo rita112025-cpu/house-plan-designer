@@ -101,13 +101,19 @@ async function step(name, fn, { shot = true, timeout = 120000 } = {}) {
 const must = (c, m) => { if (!c) throw new Error(m); };
 /** 等页面里某个条件成立（慢电脑上别死等固定秒数）：最多 ms 毫秒（--lite 再放宽一倍） */
 async function until(fn, ms = 20000, ...a) { const t0 = Date.now(); while (Date.now() - t0 < ms * TMUL) { if (await ev(fn, ...a)) return true; await sleep(250); } return false; }
+/** 改了视角 / 灯光后等画面和点位标记跟上：至少 ms 毫秒，并且真的又画了 n 帧（没有显卡时一帧可能要好几秒，只等固定时间看到的是旧画面） */
+async function frames(ms, n = 4) {
+  await sleep(ms);
+  await ev(n => new Promise(r => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); }), n);
+}
 const dlCount = () => fs.readdirSync(DL).filter(f => !f.endsWith('.crdownload') && !f.endsWith('.tmp')).length;
 async function expectDownload(trigger, { wait = 30000, n = 1 } = {}) {
-  const snap = () => Object.fromEntries(fs.readdirSync(DL).map(f => [f, fs.statSync(path.join(DL, f)).mtimeMs]));
+  // 先去掉下载中的临时文件再读时间；列目录和读时间之间文件也可能刚好改名，读不到就等下一轮
+  const snap = () => { const o = {}; for (const f of fs.readdirSync(DL)) if (!/\.(crdownload|tmp)$/.test(f)) try { o[f] = fs.statSync(path.join(DL, f)).mtimeMs; } catch (e) { if (e.code !== 'ENOENT') throw e; } return o; };
   const before = snap(); await trigger();
   const t0 = Date.now();
   while (Date.now() - t0 < wait) {
-    const now = Object.entries(snap()).filter(([f, m]) => !/\.(crdownload|tmp)$/.test(f) && before[f] !== m).map(([f]) => f);
+    const now = Object.entries(snap()).filter(([f, m]) => before[f] !== m).map(([f]) => f);
     if (now.length >= n) { await sleep(500); return now; }
     await sleep(250);
   }
@@ -786,23 +792,23 @@ await step('漫游：夜里点位标记 + 空格开关灯', async () => {
     await ev((sw, a) => __designer.S3.enterFP(a === null ? { x: sw.lx, y: sw.ly } : { x: sw.x + Math.cos(a) * 1200, y: sw.y + Math.sin(a) * 1200 }), sw, a);
     await page.waitForFunction(() => __designer.S3.fp.active, { timeout: 120000 * TMUL });
     await ev(sw => { const S = __designer.S3; S.setAllLamps(false); S.fp.yaw = Math.atan2(sw.y - S.fp.y, sw.x - S.fp.x); S.fp.pitch = Math.atan2(1.35 - 1.6, Math.max(.3, Math.hypot(sw.x - S.fp.x, sw.y - S.fp.y) / 1000)); }, sw);
-    await sleep(2000);
+    await frames(2000);
     if (await ev(() => !!document.querySelector('.pt-hud .pt-switch'))) { seen = true; break; }
   }
   must(seen, '站在开关四周都看不到开关标记');
   const n = await ev(() => document.querySelectorAll('.pt-hud .pt').length); must(n > 0, '漫游里没有出现点位标记');
   // 插座 / 网口也要有标记：原地转四个方向，至少一个方向能看到
   let sockets = 0;
-  for (let k = 0; k < 4 && !sockets; k++) { await ev(k => { const S = __designer.S3; S.fp.yaw += Math.PI / 2 * (k ? 1 : 0); S.fp.pitch = -.15; }, k); await sleep(900); sockets = await ev(() => document.querySelectorAll('.pt-hud .pt-socket').length); }
+  for (let k = 0; k < 4 && !sockets; k++) { await ev(k => { const S = __designer.S3; S.fp.yaw += Math.PI / 2 * (k ? 1 : 0); S.fp.pitch = -.15; }, k); await frames(900); sockets = await ev(() => document.querySelectorAll('.pt-hud .pt-socket').length); }
   must(sockets > 0 || !(await ev(() => __designer.app.plan.elec.some(e => /^socket|^net$|^tv$/.test(e.kind)))), '漫游里看不到插座 / 网口标记');
-  await ev(sw => { const S = __designer.S3; S.fp.yaw = Math.atan2(sw.y - S.fp.y, sw.x - S.fp.x); S.fp.pitch = Math.atan2(1.35 - 1.6, Math.max(.3, Math.hypot(sw.x - S.fp.x, sw.y - S.fp.y) / 1000)); }, sw); await sleep(1500);
+  await ev(sw => { const S = __designer.S3; S.fp.yaw = Math.atan2(sw.y - S.fp.y, sw.x - S.fp.x); S.fp.pitch = Math.atan2(1.35 - 1.6, Math.max(.3, Math.hypot(sw.x - S.fp.x, sw.y - S.fp.y) / 1000)); }, sw); await frames(1500);
   const lv = () => ev(id => { const D = __designer, s = D.app.plan.elec.find(e => e.id === id); return Math.max(...s.links.map(l => D.S3.lampLevel.get(l) || 0)); }, sw.id);
   const aimed = await ev(() => !!document.querySelector('.pt.aim'));
   if (aimed) { await page.keyboard.press('Space'); await sleep(1500); }
   else { const b = await page.$('.pt-hud .pt-switch'); must(b, '附近没有开关标记'); await b.click(); await sleep(1500); }
   must(await until(id => { const D = __designer, s = D.app.plan.elec.find(e => e.id === id); return s.links.some(l => (D.S3.lampLevel.get(l) || 0) > 0); }, 10000, sw.id) || (await lv()) > 0, `${aimed ? '按空格' : '点开关标记'}后灯没亮`);
   await page.screenshot({ path: path.join(SHOTS, `${String(++shotN).padStart(3, '0')}_漫游夜里开关灯.png`) });
-  await page.keyboard.press('KeyT'); await sleep(400); must(await ev(() => document.querySelectorAll('.pt-hud .pt').length === 0), '按 T 没隐藏点位标记'); await page.keyboard.press('KeyT');
+  await page.keyboard.press('KeyT'); await frames(400); must(await ev(() => document.querySelectorAll('.pt-hud .pt').length === 0), '按 T 没隐藏点位标记'); await page.keyboard.press('KeyT');
   await ev(() => { const S = __designer.S3; S.lighting.time = 15; S.setLighting(); });
 }, { timeout: 200000 });
 await step('退出漫游', async () => { await closeModals(); await page.keyboard.press('Escape'); must(await until(() => !__designer.S3.fp.active, 15000), '没退出'); await sleep(800); });
